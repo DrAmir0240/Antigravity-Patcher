@@ -234,7 +234,7 @@ class CliReleaseCompatibilityTests(unittest.TestCase):
                     # Применяем все гейты так же, как do_patch_agy.
                     patches = []
                     data = bytearray(original)
-                    for gate_obj, label in agy.ALL_GATES:
+                    for gate_obj, label in agy.gates_for(data):
                         matches = gate_obj.resolve_all(data)
                         self.assertTrue(
                             matches, "%s: no gate matched fresh %s" % (asset, asset))
