@@ -175,6 +175,28 @@ ALL_GATES = [
     (CLI_GATE, "eligibility screen off"),
 ]
 
+# Additional x64 checks observed in CLI 1.5.25. Keep their signatures
+# architecture-specific; ARM64 builds retain the existing gate selection.
+AUTH_GATE_X64 = Gate(
+    rb"\x80\x78\x08\x00\x74.\x48\x8b.\x24.\x48\x89.\x60",
+    rb"\xc6\x40\x08\x01\x90\x90\x48\x8b.\x24.\x48\x89.\x60",
+    b"\xc6\x40\x08\x01\x90\x90",
+    desc="auth eligibility (x64)",
+)
+PRINT_GATE_X64 = Gate(
+    rb"\x48\x85\xc0\x0f\x85....\x48\x85\xc9\x0f\x84....\x80\x79\x08\x00\x0f\x85....",
+    rb"\x48\x85\xc0\x0f\x85....\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....",
+    b"\x48\x85\xc9\x90", offset=18, desc="print eligibility (x64)",
+)
+
+def gates_for(data):
+    """Require both extra gates when either x64 signature is present."""
+    gates = list(ALL_GATES)
+    extra = (AUTH_GATE_X64, PRINT_GATE_X64)
+    if any(g.sig.search(data) or g.patched.search(data) for g in extra):
+        gates.extend((g, g.desc) for g in extra)
+    return gates
+
 
 @contextlib.contextmanager
 def _scan_data(f):
@@ -234,7 +256,7 @@ def get_status(path):
     try:
         with _mapped(path) as d:
             states = []
-            for gate, _ in ALL_GATES:
+            for gate, _ in gates_for(d):
                 try:
                     for state, _offsets, _g in gate.resolve_all(d):
                         states.append(state)
@@ -324,6 +346,7 @@ def do_patch_agy(path):
 
     write_success = False
     patches = []  # [(offset, gate), ...] — гейты, требующие записи
+    partially_patched = False
     for attempt in range(2):
         if is_locked(path):
             if attempt == 0:
@@ -341,7 +364,8 @@ def do_patch_agy(path):
         try:
             with _mapped(path) as d:
                 all_patched = True
-                for gate_obj, gate_label in ALL_GATES:
+                gates = gates_for(d)
+                for gate_obj, gate_label in gates:
                     try:
                         matches = gate_obj.resolve_all(d)
                     except LookupError as e:
@@ -349,6 +373,8 @@ def do_patch_agy(path):
                         handle_patch_failure()
                         return
                     for kind, offsets, g in matches:
+                        if kind == "patched":
+                            partially_patched = True
                         if kind == "unpatched":
                             all_patched = False
                             for off in offsets:
@@ -359,7 +385,7 @@ def do_patch_agy(path):
                         return
                     # re-patch: перезаписываем все гейты
                     patches = []
-                    for gate_obj, _ in ALL_GATES:
+                    for gate_obj, _ in gates:
                         for _kind, offsets, g in gate_obj.resolve_all(d):
                             for off in offsets:
                                 patches.append((off, g))
@@ -371,7 +397,10 @@ def do_patch_agy(path):
             return
 
         try:
-            _make_backup(path)
+            if partially_patched and os.path.exists(path + BAK_EXT):
+                info("Keeping existing backup for partially patched binary.")
+            else:
+                _make_backup(path)
         except (PermissionError, OSError) as e:
             err(f"Backup error: {e}")
             if sys.platform == "darwin":

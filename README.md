@@ -28,6 +28,13 @@
 - **Google Antigravity IDE (`main.js`)**: Fixes `HTTP 400: User location is not supported for the API use. (FAILED_PRECONDITION)` by patching `isGoogleInternal` and clearing V8 compile caches.
 - **Google Antigravity 2.0 (`language_server` / `language_server.exe`)**: Patches the Go binary (`x64` & `arm64`) to enforce `hasValidAuth = true`.
 - **Google Antigravity CLI (`agy` / `antigravity`)**: Bypasses the `Unable to verify account eligibility.` / `Eligibility check failed:` terminal lock screen on `x64` and `arm64`.
+
+  For x64 CLI builds containing the additional authentication and print-mode
+  checks, both checks are patched alongside the existing screen gate. If only
+  one additional signature is found, the build is reported as unknown rather
+  than partially patched. These signatures have been exercised with Linux x64
+  CLI 1.5.25; other builds depend on signature compatibility. Restart running
+  CLI processes after patching. Server-side account and model access still apply.
 - **Google Antigravity VS Code Extension (`google.google-antigravity`)**: Patches `extension.js` (prevents binary overwrite/re-download) and unlocks the `~/.gemini/bin/antigravity` binary.
 
 ### 📥 One-Click Download & Install (No Python Required)
